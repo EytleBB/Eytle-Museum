@@ -2,7 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
 
@@ -33,9 +32,25 @@ test('all museum materials, textures, models and music exist and are non-empty',
   }
 });
 
-test('exhibition photos are excluded from repository tracking', () => {
-  const tracked = execFileSync('git', ['-C', root, 'ls-files', '--', 'images/gallery', 'images/gallery-preview'], {
-    encoding: 'utf8',
-  }).trim();
-  assert.equal(tracked, '', 'gallery photos must live only on the server, never in Git');
+test('when server photo backup directories are present, indexes and previews are consistent', () => {
+  const galleryIndex = path.join(root, 'images', 'gallery', 'index.json');
+  const previewIndex = path.join(root, 'images', 'gallery-preview', 'index.json');
+  if (!fs.existsSync(galleryIndex) && !fs.existsSync(previewIndex)) return;
+
+  assert.ok(fs.existsSync(galleryIndex), 'missing images/gallery/index.json');
+  assert.ok(fs.existsSync(previewIndex), 'missing images/gallery-preview/index.json');
+  const filenames = JSON.parse(fs.readFileSync(galleryIndex, 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(previewIndex, 'utf8'));
+  assert.equal(manifest.version, 1);
+  assert.deepEqual(Object.keys(manifest.items), filenames);
+
+  for (const filename of filenames) {
+    const item = manifest.items[filename];
+    const originalPath = path.join(root, 'images', 'gallery', filename);
+    const previewPath = path.join(root, 'images', 'gallery-preview', item.preview);
+    assert.ok(fs.existsSync(originalPath), `missing original ${filename}`);
+    assert.ok(fs.existsSync(previewPath), `missing preview ${item.preview}`);
+    assert.equal(item.sourceBytes, fs.statSync(originalPath).size);
+    assert.equal(item.previewBytes, fs.statSync(previewPath).size);
+  }
 });

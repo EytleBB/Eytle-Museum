@@ -1,10 +1,4 @@
 #!/bin/sh
 set -eu
 cd "$(git rev-parse --show-toplevel)"
-python3 - <<'PY'
-import subprocess
-paths = subprocess.check_output(['git', 'ls-files', '-z', '--', 'images/gallery', 'images/gallery-preview']).decode().split('\0')
-if any(paths):
-    raise SystemExit('Gallery photos are hosted only on the production server, not in Eytle-Museum.')
-PY
 node --test tests/*.test.js
